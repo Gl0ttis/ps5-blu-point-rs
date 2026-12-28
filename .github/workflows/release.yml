@@ -2,29 +2,14 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
-  release-please:
-    name: Release Please
-    runs-on: ubuntu-latest
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-    steps:
-      - uses: googleapis/release-please-action@v4
-        id: release
-        with:
-          release-type: rust
-
   publish:
-    name: Publish (${{ matrix.target }})
-    needs: release-please
-    if: needs.release-please.outputs.release_created
+    name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -71,6 +56,7 @@ jobs:
         run: |
           cd target/${{ matrix.target }}/release
           tar czf ../../../blu-point-${{ matrix.target }}.tar.gz blu-point
+
       - name: Package (zip)
         if: matrix.archive == 'zip'
         shell: pwsh
@@ -81,6 +67,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release upload ${{ needs.release-please.outputs.tag_name }}
+          gh release upload ${{ github.ref_name }}
           blu-point-${{ matrix.target }}.${{ matrix.archive }}
           --clobber
+
+  create-release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create ${{ github.ref_name }}
+          --title "${{ github.ref_name }}"
+          --generate-notes
+          --draft
