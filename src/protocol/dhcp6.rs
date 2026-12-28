@@ -74,7 +74,6 @@ pub fn craft_oob_advertise(txid: &[u8], cid: &[u8], iaid: &[u8; 4]) -> Vec<u8> {
     ia_data.extend_from_slice(&OPT_IA_ADDR.to_be_bytes());
     ia_data.extend_from_slice(&24u16.to_be_bytes());
     ia_data.extend_from_slice(&[0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0]);
-    ia_data.extend_from_slice(&[0; 8]);
 
     let mut opts = cid_opt;
     opts.extend(sid_opt);

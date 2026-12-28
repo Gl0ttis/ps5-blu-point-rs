@@ -4,7 +4,7 @@ use std::net::{Ipv6Addr, SocketAddrV6};
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
-use tracing::{debug, trace, warn};
+use tracing::{debug, warn};
 
 use crate::protocol::dhcp6;
 
@@ -144,15 +144,16 @@ impl Dhcp6Socket {
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
         let dest = SocketAddrV6::new(addr, DHCP6_CLIENT_PORT, 0, ifidx);
         match self.sock.send_to(pkt, &SockAddr::from(dest)) {
-            Ok(_) => {
-                trace!(len = pkt.len(), dst, "sent DHCPv6 packet");
+            Ok(n) => {
+                debug!(len = pkt.len(), sent = n, %dst, ifidx, "sent DHCPv6 packet");
                 Ok(())
             }
-            Err(_) => {
+            Err(e) => {
+                warn!(len = pkt.len(), %dst, ifidx, err = %e, "unicast send failed, trying multicast");
                 let fallback =
-                    SocketAddrV6::new(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1), DHCP6_CLIENT_PORT, 0, ifidx);
+                    SocketAddrV6::new(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002), DHCP6_CLIENT_PORT, 0, ifidx);
                 self.sock.send_to(pkt, &SockAddr::from(fallback))?;
-                trace!(len = pkt.len(), "sent DHCPv6 packet (multicast fallback)");
+                debug!(len = pkt.len(), "sent DHCPv6 packet (multicast fallback)");
                 Ok(())
             }
         }
