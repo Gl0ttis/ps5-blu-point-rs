@@ -83,6 +83,7 @@ pub(super) static KO_2_00: KernelOffsets = KernelOffsets {
     cpus: 0x34BE3D0,
     ntpadj: 0x1C16A88,
     allproc: 0x31383A8,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -168,6 +169,7 @@ pub(super) static KO_2_20: KernelOffsets = KernelOffsets {
     cpus: 0x34BE4D0,
     ntpadj: 0x1C16AE8,
     allproc: 0x3138488,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -253,6 +255,7 @@ pub(super) static KO_2_25: KernelOffsets = KernelOffsets {
     cpus: 0x34BE4D0,
     ntpadj: 0x1C16AE8,
     allproc: 0x3138488,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -338,6 +341,7 @@ pub(super) static KO_2_26: KernelOffsets = KernelOffsets {
     cpus: 0x34BE4D0,
     ntpadj: 0x1C16AE8,
     allproc: 0x3138488,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -423,6 +427,7 @@ pub(super) static KO_2_30: KernelOffsets = KernelOffsets {
     cpus: 0x34BE650,
     ntpadj: 0x1C16AE8,
     allproc: 0x3138628,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -508,6 +513,7 @@ pub(super) static KO_2_50: KernelOffsets = KernelOffsets {
     cpus: 0x34BE690,
     ntpadj: 0x1C16AE8,
     allproc: 0x3138648,
+    kdata_delta: 0x1b80000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };

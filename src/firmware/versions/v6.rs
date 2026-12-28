@@ -83,6 +83,7 @@ pub(super) static KO_6_00: KernelOffsets = KernelOffsets {
     cpus: 0x277E4C0,
     ntpadj: 0x1A7F478,
     allproc: 0x34C9D20,
+    kdata_delta: 0xc60000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -168,6 +169,7 @@ pub(super) static KO_6_02: KernelOffsets = KernelOffsets {
     cpus: 0x277E4C0,
     ntpadj: 0x1A7F478,
     allproc: 0x34C9D20,
+    kdata_delta: 0xc60000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };
@@ -253,6 +255,7 @@ pub(super) static KO_6_50: KernelOffsets = KernelOffsets {
     cpus: 0x277E4C0,
     ntpadj: 0x1A7F478,
     allproc: 0x34C9D20,
+    kdata_delta: 0xc60000,
     route_stack_returns: &[],
     route_stack_min_matches: 1,
 };

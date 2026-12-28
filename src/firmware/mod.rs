@@ -119,6 +119,7 @@ pub struct KernelOffsets {
     pub cpus: u64,
     pub ntpadj: u64,
     pub allproc: u64,
+    pub kdata_delta: u64,
     pub route_stack_returns: &'static [u64],
     pub route_stack_min_matches: usize,
 }
