@@ -1,8 +1,4 @@
-mod data;
-pub mod kernel;
-pub mod libc_gadgets;
-pub mod libkernel;
-pub mod scenet;
+pub mod versions;
 
 use std::fmt;
 
@@ -130,20 +126,21 @@ pub struct KernelOffsets {
 #[derive(Debug, Clone)]
 pub struct Firmware {
     pub version: FirmwareVersion,
-    pub sn: &'static ScenetOffsets,
-    pub lc: &'static LibcGadgets,
-    pub lk: &'static LibkernelOffsets,
-    pub kernel: Option<&'static KernelOffsets>,
+    pub sn: ScenetOffsets,
+    pub lc: LibcGadgets,
+    pub lk: LibkernelOffsets,
+    pub kernel: Option<KernelOffsets>,
 }
 
 impl Firmware {
     pub fn new(version: FirmwareVersion) -> Option<Self> {
+        let entry = versions::lookup(version)?;
         Some(Self {
-            version,
-            sn: scenet::lookup(version)?,
-            lc: libc_gadgets::lookup(version)?,
-            lk: libkernel::lookup(version)?,
-            kernel: kernel::lookup(version),
+            version: entry.version,
+            sn: entry.sn,
+            lc: entry.lc,
+            lk: entry.lk,
+            kernel: entry.kernel,
         })
     }
 
@@ -151,8 +148,8 @@ impl Firmware {
         Self::new(FirmwareVersion::parse(s)?)
     }
 
-    pub fn supported_versions() -> &'static [FirmwareVersion] {
-        data::SUPPORTED_VERSIONS
+    pub fn supported_versions() -> Vec<FirmwareVersion> {
+        versions::supported_versions()
     }
 }
 

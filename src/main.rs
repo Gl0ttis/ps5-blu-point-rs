@@ -57,7 +57,7 @@ fn main() -> Result<()> {
     if cli.list_firmware {
         println!("Supported firmware versions:");
         for v in Firmware::supported_versions() {
-            let status = if Firmware::new(*v).is_some() {
+            let status = if Firmware::new(v).is_some() {
                 "OK"
             } else {
                 "partial"

@@ -708,7 +708,7 @@ impl RelapseOrchestrator {
         let kexp_bin = load_external_file("wobkot-kexp.bin")?;
         let elfldr_bin = load_external_file("wobkot-elfldr.elf")?;
         let post_esc_raw = load_external_file("post_esc.bin")?;
-        let post_esc_bin = patch_post_esc(&post_esc_raw, self.stages.fw.sn)?;
+        let post_esc_bin = patch_post_esc(&post_esc_raw, &self.stages.fw.sn)?;
         let repair_bin = load_external_file("post_return_repair.bin")?;
         let hash = format!("{:x}", Sha256::digest(&repair_bin));
         if hash != POST_RETURN_REPAIR_SHA256 {
