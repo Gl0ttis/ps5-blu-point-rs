@@ -34,6 +34,11 @@ fn main() {
 
     let (bin, offset) = build_flat_bin(&lld, &lib_path, &flat_ld, "mega3", &out_dir);
     std::fs::write(out_dir.join("post_esc_nkexp.bin"), &bin).unwrap();
+    std::fs::write(
+        out_dir.join("mega3_offset.rs"),
+        format!("#[allow(dead_code)]\npub const MEGA3_ENTRY_OFFSET: u64 = 0x{offset:x};\n"),
+    )
+    .unwrap();
     println!(
         "cargo:warning=Built mega3: {} bytes, entry at 0x{:x}",
         bin.len(),
@@ -42,6 +47,13 @@ fn main() {
 
     let (bin, offset) = build_flat_bin(&lld, &lib_path, &flat_ld, "post_return_repair", &out_dir);
     std::fs::write(out_dir.join("post_return_repair.bin"), &bin).unwrap();
+    std::fs::write(
+        out_dir.join("post_return_repair_offset.rs"),
+        format!(
+            "#[allow(dead_code)]\npub const POST_RETURN_REPAIR_ENTRY_OFFSET: u64 = 0x{offset:x};\n"
+        ),
+    )
+    .unwrap();
     println!(
         "cargo:warning=Built post_return_repair: {} bytes, entry at 0x{:x}",
         bin.len(),
@@ -50,29 +62,22 @@ fn main() {
 }
 
 fn find_lld() -> String {
-    let candidates = [
-        "ld.lld",
-        "ld.lld-21",
-        "ld.lld-18",
-        "ld.lld-17",
-        "ld.lld-16",
-        "rust-lld",
-    ];
-    for name in candidates {
+    for name in ["ld.lld", "ld.lld-21", "ld.lld-18", "ld.lld-17", "ld.lld-16"] {
         if Command::new(name).arg("--version").output().is_ok() {
             return name.to_string();
         }
     }
 
-    if let Ok(home) =
-        env::var("RUSTUP_HOME").or_else(|_| env::var("HOME").map(|h| format!("{h}/.rustup")))
-    {
-        let toolchain_lld = PathBuf::from(&home)
-            .join("toolchains")
-            .join("stable-x86_64-unknown-linux-gnu")
-            .join("lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld");
-        if toolchain_lld.exists() {
-            return toolchain_lld.to_string_lossy().to_string();
+    if let Ok(output) = Command::new("rustc").args(["--print", "sysroot"]).output() {
+        let sysroot = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let rustlib = PathBuf::from(&sysroot).join("lib/rustlib");
+        if let Ok(entries) = std::fs::read_dir(&rustlib) {
+            for entry in entries.flatten() {
+                let candidate = entry.path().join("bin/rust-lld");
+                if candidate.exists() {
+                    return candidate.to_string_lossy().to_string();
+                }
+            }
         }
     }
 
@@ -87,8 +92,9 @@ fn build_flat_bin(
     out_dir: &std::path::Path,
 ) -> (Vec<u8>, u64) {
     let elf_path = out_dir.join(format!("{entry}.elf"));
+    let bin_path = out_dir.join(format!("{entry}.flat"));
 
-    // Link as ELF to get symbol offsets
+    // Link as ELF first to get the entry point offset
     let status = Command::new(lld)
         .args([
             "-T",
@@ -107,56 +113,31 @@ fn build_flat_bin(
         panic!("Failed to link ELF for {entry}");
     }
 
-    // Get entry point offset from ELF
-    let nm_output = Command::new("nm")
-        .args(["-n", elf_path.to_str().unwrap()])
-        .output()
-        .expect("nm not found");
-    let nm_str = String::from_utf8_lossy(&nm_output.stdout);
-    let entry_offset = nm_str
-        .lines()
-        .find(|l| l.ends_with(&format!(" T {entry}")))
-        .and_then(|l| u64::from_str_radix(l.split_whitespace().next()?, 16).ok())
-        .unwrap_or_else(|| panic!("{entry} symbol not found in ELF"));
+    // Read ELF entry point from header (offset 0x18 in ELF64)
+    let elf_data = std::fs::read(&elf_path).unwrap();
+    let entry_offset = u64::from_le_bytes(elf_data[0x18..0x20].try_into().unwrap());
 
-    // Convert to flat binary
-    let bin_path = out_dir.join(format!("{entry}.flat"));
-    let status = Command::new("objcopy")
+    // Link again as flat binary
+    let status = Command::new(lld)
         .args([
-            "-O",
-            "binary",
-            elf_path.to_str().unwrap(),
+            "-T",
+            ld_script.to_str().unwrap(),
+            "--oformat=binary",
+            "-e",
+            entry,
+            "--gc-sections",
+            lib.to_str().unwrap(),
+            "-o",
             bin_path.to_str().unwrap(),
         ])
         .status()
-        .unwrap_or_else(|e| panic!("objcopy failed: {e}"));
+        .unwrap_or_else(|e| panic!("Failed to run {lld}: {e}"));
 
     if !status.success() {
-        // Try llvm-objcopy as fallback
-        let status = Command::new("llvm-objcopy")
-            .args([
-                "-O",
-                "binary",
-                elf_path.to_str().unwrap(),
-                bin_path.to_str().unwrap(),
-            ])
-            .status()
-            .unwrap_or_else(|e| panic!("Neither objcopy nor llvm-objcopy found: {e}"));
-        if !status.success() {
-            panic!("Failed to objcopy flat binary for {entry}");
-        }
+        panic!("Failed to link flat binary for {entry}");
     }
 
     let bin = std::fs::read(&bin_path).unwrap();
-
-    // Write the entry offset as a Rust const
-    let const_name = format!("{}_ENTRY_OFFSET", entry.to_uppercase());
-    std::fs::write(
-        out_dir.join(format!("{entry}_offset.rs")),
-        format!("pub const {const_name}: u64 = 0x{entry_offset:x};\n"),
-    )
-    .unwrap();
-
     let _ = std::fs::remove_file(&elf_path);
     let _ = std::fs::remove_file(&bin_path);
 
