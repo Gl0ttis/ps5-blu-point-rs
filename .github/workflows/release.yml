@@ -30,7 +30,7 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
 
   test:
-    name: Test
+    name: Test & Build Shellcode
     needs: lint
     runs-on: ubuntu-latest
     steps:
@@ -42,6 +42,20 @@ jobs:
           targets: x86_64-unknown-none
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all
+      - name: Extract shellcode artifacts
+        run: |
+          cargo build --release
+          OUT=$(find target/release/build/blu-point-* -name 'post_esc_nkexp.bin' -exec dirname {} \;)
+          mkdir -p shellcode-out
+          cp "$OUT"/post_esc_nkexp.bin shellcode-out/
+          cp "$OUT"/post_return_repair.bin shellcode-out/
+          cp "$OUT"/mega3_offset.rs shellcode-out/
+          cp "$OUT"/post_return_repair_offset.rs shellcode-out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shellcode-bins
+          path: shellcode-out/
+          if-no-files-found: error
 
   build:
     name: Build (${{ matrix.target }})
@@ -70,10 +84,14 @@ jobs:
           submodules: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }},x86_64-unknown-none
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.target }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: shellcode-bins
+          path: shellcode-out
 
       - name: Install cross
         if: matrix.cross
@@ -82,10 +100,15 @@ jobs:
       - name: Build (native)
         if: "!matrix.cross"
         run: cargo build --release --target ${{ matrix.target }}
+        env:
+          SHELLCODE_DIR: ${{ github.workspace }}/shellcode-out
 
       - name: Build (cross)
         if: matrix.cross
         run: cross build --release --target ${{ matrix.target }}
+        env:
+          SHELLCODE_DIR: ${{ github.workspace }}/shellcode-out
+          CROSS_CONTAINER_OPTS: "-v ${{ github.workspace }}/shellcode-out:/shellcode-out -e SHELLCODE_DIR=/shellcode-out"
 
       - uses: actions/upload-artifact@v4
         with:

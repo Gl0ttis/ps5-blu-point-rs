@@ -5,11 +5,33 @@ use std::process::Command;
 fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let shellcode_dir = manifest_dir.join("shellcode");
 
     println!("cargo:rerun-if-changed=shellcode/src/");
     println!("cargo:rerun-if-changed=shellcode/Cargo.toml");
     println!("cargo:rerun-if-changed=shellcode/flat.ld");
+
+    // Allow pre-built shellcode bins via SHELLCODE_DIR env var (for cross-compilation CI)
+    if let Ok(prebuilt) = env::var("SHELLCODE_DIR") {
+        let dir = PathBuf::from(prebuilt);
+        for name in [
+            "post_esc_nkexp.bin",
+            "post_return_repair.bin",
+            "mega3_offset.rs",
+            "post_return_repair_offset.rs",
+        ] {
+            let src = dir.join(name);
+            let dst = out_dir.join(name);
+            std::fs::copy(&src, &dst)
+                .unwrap_or_else(|e| panic!("Failed to copy {}: {e}", src.display()));
+        }
+        println!(
+            "cargo:warning=Using pre-built shellcode from {}",
+            dir.display()
+        );
+        return;
+    }
+
+    let shellcode_dir = manifest_dir.join("shellcode");
 
     let status = Command::new("cargo")
         .args([
@@ -40,9 +62,8 @@ fn main() {
     )
     .unwrap();
     println!(
-        "cargo:warning=Built mega3: {} bytes, entry at 0x{:x}",
-        bin.len(),
-        offset
+        "cargo:warning=Built mega3: {} bytes, entry at 0x{offset:x}",
+        bin.len()
     );
 
     let (bin, offset) = build_flat_bin(&lld, &lib_path, &flat_ld, "post_return_repair", &out_dir);
@@ -55,9 +76,8 @@ fn main() {
     )
     .unwrap();
     println!(
-        "cargo:warning=Built post_return_repair: {} bytes, entry at 0x{:x}",
-        bin.len(),
-        offset
+        "cargo:warning=Built post_return_repair: {} bytes, entry at 0x{offset:x}",
+        bin.len()
     );
 }
 
