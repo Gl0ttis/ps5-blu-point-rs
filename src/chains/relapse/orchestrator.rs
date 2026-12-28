@@ -2,8 +2,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
-use sha2::{Sha256, Digest};
+use anyhow::{bail, Result};
 use tracing::{debug, error, info, warn};
 
 use crate::firmware::KernelOffsets;
@@ -18,10 +17,12 @@ use super::stages::{ChainDest, RelapseStages};
 use crate::firmware::Firmware;
 
 const RELOAD_SIZE: u64 = 0x7000;
-const POST_RETURN_REPAIR_SHA256: &str =
-    "7399f735f4ccb13e87c42ed2bb226262232b06111f27466269c1abd110ec3045";
 const POST_RETURN_REPAIR_OFFSET: u64 = 0x2000;
 const PAGE_SIZE: u64 = 0x4000;
+
+const ELFLDR_BIN: &[u8] = include_bytes!("../../../external/elfldr-ps5.elf");
+const POST_ESC_BIN: &[u8] = include_bytes!("../../../external/post_esc_nkexp.bin");
+const REPAIR_BIN: &[u8] = include_bytes!("../../../external/post_return_repair.bin");
 
 
 pub fn recv_exact(conn: &mut TcpStream, n: usize, timeout_secs: u64) -> Vec<u8> {
@@ -99,32 +100,6 @@ fn pack_post_return_repair_args(
     buf
 }
 
-fn load_external_file(name: &str) -> Result<Vec<u8>> {
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let candidates = [
-        std::path::PathBuf::from(format!("external/{name}")),
-        exe_dir
-            .as_ref()
-            .map(|d| d.join(format!("external/{name}")))
-            .unwrap_or_default(),
-    ];
-    for path in &candidates {
-        if path.exists() {
-            return std::fs::read(path)
-                .with_context(|| format!("Failed to read {}", path.display()));
-        }
-    }
-    bail!(
-        "External file not found: {name} (searched: {})",
-        candidates
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-}
 
 pub struct RelapseOrchestrator {
     pub conn: TcpStream,
@@ -678,14 +653,10 @@ impl RelapseOrchestrator {
             }};
         }
 
-        // ── Load payload files ──
-        let elfldr_bin = load_external_file("elfldr-ps5.elf")?;
-        let post_esc_bin = load_external_file("post_esc_nkexp.bin")?;
-        let repair_bin = load_external_file("post_return_repair.bin")?;
-        let hash = format!("{:x}", Sha256::digest(&repair_bin));
-        if hash != POST_RETURN_REPAIR_SHA256 {
-            bail!("post_return_repair.bin checksum mismatch: {hash}");
-        }
+        // ── Payload binaries (embedded at compile time) ──
+        let elfldr_bin = ELFLDR_BIN;
+        let post_esc_bin = POST_ESC_BIN;
+        let repair_bin = REPAIR_BIN;
         let sc_min_pages = PAGE_SIZE.max(
             (post_esc_bin.len() as u64 + POST_RETURN_REPAIR_OFFSET + 0xFFF) & !0xFFF,
         );
@@ -1044,7 +1015,7 @@ impl RelapseOrchestrator {
         let chain = self.stages.stage_recv_into(sc_base, sc_padded);
         self.send_chain(&chain, None);
         std::thread::sleep(Duration::from_millis(5));
-        let mut sc_buf = post_esc_bin.clone();
+        let mut sc_buf = post_esc_bin.to_vec();
         sc_buf.resize(sc_padded as usize, 0);
         self.conn.write_all(&sc_buf)?;
         recv_exact(&mut self.conn, 4, 45);
@@ -1057,7 +1028,7 @@ impl RelapseOrchestrator {
         let chain = self.stages.stage_recv_into(elfldr_staging, staging_pages);
         self.send_chain(&chain, None);
         std::thread::sleep(Duration::from_millis(5));
-        let mut elfldr_padded = elfldr_bin.clone();
+        let mut elfldr_padded = elfldr_bin.to_vec();
         elfldr_padded.resize(staging_pages as usize, 0);
         self.conn.write_all(&elfldr_padded)?;
         recv_exact(&mut self.conn, 4, 45);
@@ -1234,7 +1205,7 @@ impl RelapseOrchestrator {
         );
         self.send_chain(&chain, None);
         std::thread::sleep(Duration::from_millis(2));
-        let mut repair_padded = repair_bin.clone();
+        let mut repair_padded = repair_bin.to_vec();
         repair_padded.resize(repair_code_len as usize, 0);
         self.conn.write_all(&repair_padded)?;
         recv_exact(&mut self.conn, 4, 45);
