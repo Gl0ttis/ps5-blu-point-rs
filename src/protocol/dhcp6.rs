@@ -117,12 +117,8 @@ pub fn extract_ia_addr(ia_na_data: &[u8]) -> Option<IaAddr> {
         if st == OPT_IA_ADDR && sl >= 24 && pos + 4 + sl <= ia_na_data.len() {
             let mut addr = [0u8; 16];
             addr.copy_from_slice(&ia_na_data[pos + 4..pos + 20]);
-            let preferred = u32::from_be_bytes(
-                ia_na_data[pos + 20..pos + 24].try_into().unwrap(),
-            );
-            let valid = u32::from_be_bytes(
-                ia_na_data[pos + 24..pos + 28].try_into().unwrap(),
-            );
+            let preferred = u32::from_be_bytes(ia_na_data[pos + 20..pos + 24].try_into().unwrap());
+            let valid = u32::from_be_bytes(ia_na_data[pos + 24..pos + 28].try_into().unwrap());
             return Some(IaAddr {
                 addr,
                 preferred,

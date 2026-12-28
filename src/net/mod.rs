@@ -90,7 +90,7 @@ impl Dhcp6Socket {
         ra.extend_from_slice(&[64, 0xC0]); // hop=64, flags=M|O
         ra.extend_from_slice(&1800u16.to_be_bytes()); // lifetime
         ra.extend_from_slice(&[0; 8]); // reachable=0, retrans=0
-        // Prefix Info option
+                                       // Prefix Info option
         ra.extend_from_slice(&[3, 4]); // type=3(prefix), len=4 (32B)
         ra.extend_from_slice(&[64, 0xC0]); // prefixlen=64, L|A
         ra.extend_from_slice(&7200u32.to_be_bytes()); // valid
@@ -150,8 +150,12 @@ impl Dhcp6Socket {
             }
             Err(e) => {
                 warn!(len = pkt.len(), %dst, ifidx, err = %e, "unicast send failed, trying multicast");
-                let fallback =
-                    SocketAddrV6::new(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002), DHCP6_CLIENT_PORT, 0, ifidx);
+                let fallback = SocketAddrV6::new(
+                    Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002),
+                    DHCP6_CLIENT_PORT,
+                    0,
+                    ifidx,
+                );
                 self.sock.send_to(pkt, &SockAddr::from(fallback))?;
                 debug!(len = pkt.len(), "sent DHCPv6 packet (multicast fallback)");
                 Ok(())
@@ -229,7 +233,8 @@ fn iface_index(name: &str) -> io::Result<u32> {
     #[cfg(target_os = "linux")]
     {
         use std::ffi::CString;
-        let cname = CString::new(name).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad iface name"))?;
+        let cname = CString::new(name)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad iface name"))?;
         let idx = unsafe { libc::if_nametoindex(cname.as_ptr()) };
         if idx == 0 {
             return Err(io::Error::last_os_error());

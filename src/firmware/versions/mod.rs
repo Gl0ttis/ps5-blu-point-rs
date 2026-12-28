@@ -1,3 +1,8 @@
+mod v10;
+mod v11;
+mod v12;
+mod v13;
+mod v14;
 mod v2;
 mod v3;
 mod v4;
@@ -6,14 +11,11 @@ mod v6;
 mod v7;
 mod v8;
 mod v9;
-mod v10;
-mod v11;
-mod v12;
-mod v13;
-mod v14;
 
-use crate::firmware::{FirmwareVersion, ScenetOffsets, LibcGadgets, LibkernelOffsets, KernelOffsets};
 use crate::chains::relapse::offsets::RelapseOffsets;
+use crate::firmware::{
+    FirmwareVersion, KernelOffsets, LibcGadgets, LibkernelOffsets, ScenetOffsets,
+};
 
 #[derive(Debug, Clone)]
 pub struct FirmwareEntry {

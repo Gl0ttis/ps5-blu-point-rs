@@ -66,7 +66,13 @@ pub fn build_rtm_get() -> Vec<u8> {
     m
 }
 
-pub fn build_aio_reqs(count: usize, fd: i32, nbyte: u64, buf_addr: u64, result_addr: u64) -> Vec<u8> {
+pub fn build_aio_reqs(
+    count: usize,
+    fd: i32,
+    nbyte: u64,
+    buf_addr: u64,
+    result_addr: u64,
+) -> Vec<u8> {
     let mut data = vec![0u8; count * AIO_REQ_SIZE];
     for i in 0..count {
         let off = i * AIO_REQ_SIZE;

@@ -1,4 +1,6 @@
-use crate::firmware::{FirmwareVersion, ScenetOffsets, LibcGadgets, LibkernelOffsets, KernelOffsets, SyncVariant};
+use crate::firmware::{
+    FirmwareVersion, KernelOffsets, LibcGadgets, LibkernelOffsets, ScenetOffsets, SyncVariant,
+};
 
 use super::FirmwareEntry;
 

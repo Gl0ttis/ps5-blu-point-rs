@@ -1,4 +1,4 @@
-use crate::firmware::{FirmwareVersion, ScenetOffsets, LibcGadgets, LibkernelOffsets, SyncVariant};
+use crate::firmware::{FirmwareVersion, LibcGadgets, LibkernelOffsets, ScenetOffsets, SyncVariant};
 
 use super::FirmwareEntry;
 
@@ -79,14 +79,12 @@ pub(super) static LK_14_00: LibkernelOffsets = LibkernelOffsets {
 };
 
 pub(super) fn entries() -> Vec<FirmwareEntry> {
-    vec![
-        FirmwareEntry {
-            version: FirmwareVersion::new(14, 0),
-            sn: SN_14_00,
-            lc: LC_14_00,
-            lk: LK_14_00,
-            kernel: None,
-            relapse: None, // populated by versions/mod.rs
-        },
-    ]
+    vec![FirmwareEntry {
+        version: FirmwareVersion::new(14, 0),
+        sn: SN_14_00,
+        lc: LC_14_00,
+        lk: LK_14_00,
+        kernel: None,
+        relapse: None, // populated by versions/mod.rs
+    }]
 }

@@ -567,7 +567,10 @@ impl RopBuilder {
                 continue;
             }
             let chunk = &self.buf[i * 8..i * 8 + 8];
-            let n_printable = chunk.iter().filter(|&&b| (0x20..=0x7E).contains(&b)).count();
+            let n_printable = chunk
+                .iter()
+                .filter(|&&b| (0x20..=0x7E).contains(&b))
+                .count();
             if n_printable >= 5 {
                 return Err(format!(
                     "Chain validation: qword {} at offset {:#x} looks like \

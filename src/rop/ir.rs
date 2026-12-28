@@ -54,38 +54,15 @@ pub enum Module {
 
 #[derive(Debug, Clone)]
 pub enum IrOp {
-    SetReg {
-        reg: Register,
-        value: Value,
-    },
-    Call {
-        target: Value,
-        args: Vec<Value>,
-    },
-    SyscallRaw {
-        number: u64,
-        args: Vec<Value>,
-    },
-    Store {
-        addr: Value,
-        value: Value,
-    },
-    Load {
-        addr: Value,
-        dest: Register,
-    },
+    SetReg { reg: Register, value: Value },
+    Call { target: Value, args: Vec<Value> },
+    SyscallRaw { number: u64, args: Vec<Value> },
+    Store { addr: Value, value: Value },
+    Load { addr: Value, dest: Register },
     Align,
-    Sleep {
-        microseconds: u64,
-    },
-    TcpSend {
-        addr: Value,
-        length: u64,
-    },
-    ReloadLoop {
-        dest: Value,
-        size: u64,
-    },
+    Sleep { microseconds: u64 },
+    TcpSend { addr: Value, length: u64 },
+    ReloadLoop { dest: Value, size: u64 },
     Halt,
     ExitThread,
     RepairNetState,

@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use tracing::{info, warn};
 
-use blu_point::exploit::{ExploitConfig, run_exploit};
+use blu_point::exploit::{run_exploit, ExploitConfig};
 use blu_point::firmware::{Firmware, FirmwareVersion};
 
 #[derive(Parser)]
