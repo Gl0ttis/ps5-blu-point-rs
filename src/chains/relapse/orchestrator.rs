@@ -3,6 +3,7 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
+use sha2::{Sha256, Digest};
 use tracing::{debug, error, info, warn};
 
 use crate::firmware::{KernelOffsets, ScenetOffsets};
@@ -17,6 +18,8 @@ use super::stages::{ChainDest, RelapseStages};
 use crate::firmware::Firmware;
 
 const RELOAD_SIZE: u64 = 0x7000;
+const POST_RETURN_REPAIR_SHA256: &str =
+    "7399f735f4ccb13e87c42ed2bb226262232b06111f27466269c1abd110ec3045";
 const POST_RETURN_REPAIR_OFFSET: u64 = 0x2000;
 const PAGE_SIZE: u64 = 0x4000;
 
@@ -707,7 +710,10 @@ impl RelapseOrchestrator {
         let post_esc_raw = load_external_file("post_esc.bin")?;
         let post_esc_bin = patch_post_esc(&post_esc_raw, self.stages.fw.sn)?;
         let repair_bin = load_external_file("post_return_repair.bin")?;
-        // TODO: sha256 check on repair_bin (needs sha2 crate)
+        let hash = format!("{:x}", Sha256::digest(&repair_bin));
+        if hash != POST_RETURN_REPAIR_SHA256 {
+            bail!("post_return_repair.bin checksum mismatch: {hash}");
+        }
 
         if post_esc_bin.len() as u64 >= POST_RETURN_REPAIR_OFFSET
             || POST_RETURN_REPAIR_OFFSET + repair_bin.len() as u64 > 0x4000
