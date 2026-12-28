@@ -1,0 +1,19 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          { "path": "dist/blu-point-x86_64-unknown-linux-gnu.tar.gz", "name": "blu-point-v${nextRelease.version}-x86_64-unknown-linux-gnu.tar.gz", "label": "Linux x64" },
+          { "path": "dist/blu-point-aarch64-unknown-linux-gnu.tar.gz", "name": "blu-point-v${nextRelease.version}-aarch64-unknown-linux-gnu.tar.gz", "label": "Linux arm64" },
+          { "path": "dist/blu-point-x86_64-pc-windows-msvc.zip", "name": "blu-point-v${nextRelease.version}-x86_64-pc-windows-msvc.zip", "label": "Windows x64" },
+          { "path": "dist/blu-point-aarch64-pc-windows-msvc.zip", "name": "blu-point-v${nextRelease.version}-aarch64-pc-windows-msvc.zip", "label": "Windows arm64" }
+        ]
+      }
+    ]
+  ]
+}

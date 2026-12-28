@@ -1,0 +1,29 @@
+[package]
+name = "blu-point"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Blu-Point - PS5 DHCPv6 pre-authentication remote code execution framework"
+authors = ["Glottis"]
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0.95"
+byteorder = "1.5.0"
+clap = { version = "4.5.23", features = ["derive"] }
+libc = "0.2.167"
+socket2 = { version = "0.5.8", features = ["all"] }
+thiserror = "2.0.9"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
+
+[lints.rust]
+warnings = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
