@@ -1,5 +1,8 @@
 pub mod offsets;
+pub mod orchestrator;
 pub mod stages;
+
+pub use orchestrator::RelapseOrchestrator;
 
 use crate::firmware::Firmware;
 use crate::rop::{builder::RopBuilder, N_OFF_CONN_FD};

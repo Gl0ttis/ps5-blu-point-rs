@@ -7,7 +7,7 @@ use blu_point::firmware::{Firmware, FirmwareVersion};
 
 #[derive(Parser)]
 #[command(name = "blu-point")]
-#[command(about = "PS5 DHCPv6 framework")]
+#[command(about = "Blu-Point - PS5 DHCPv6 pre-auth RCE framework")]
 struct Cli {
     #[arg(long, default_value = "eth0", help = "Network interface name")]
     iface: String,
@@ -78,7 +78,7 @@ fn main() -> Result<()> {
         u64::from_str_radix(s, 16).expect("Invalid kernel base hex value")
     });
 
-    info!("PS5 DHCPv6 Pre-Auth RCE");
+    info!("Blu-Point - PS5 DHCPv6 Pre-Auth RCE");
     info!("Firmware {} | payload: {}", fw.version, cli.payload);
 
     if cli.dry_run {

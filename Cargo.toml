@@ -3,7 +3,7 @@ name = "blu-point"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "PS5 DHCPv6 pre-authentication remote code execution framework"
+description = "Blu-Point - PS5 DHCPv6 pre-authentication remote code execution framework"
 authors = ["Glottis"]
 license = "MIT"
 
