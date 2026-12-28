@@ -1,0 +1,21 @@
+[package]
+name = "blu-point-shellcode"
+version = "0.1.0"
+edition = "2021"
+description = "PS5 post-escalation shellcode (flat binary, no_std)"
+
+[lib]
+name = "shellcode"
+crate-type = ["staticlib"]
+
+[lints.rust]
+warnings = "deny"
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+opt-level = 1
+panic = "abort"
+lto = true
+codegen-units = 1

@@ -21,8 +21,11 @@ const POST_RETURN_REPAIR_OFFSET: u64 = 0x2000;
 const PAGE_SIZE: u64 = 0x4000;
 
 const ELFLDR_BIN: &[u8] = include_bytes!("../../../external/elfldr-ps5.elf");
-const POST_ESC_BIN: &[u8] = include_bytes!("../../../external/post_esc_nkexp.bin");
-const REPAIR_BIN: &[u8] = include_bytes!("../../../external/post_return_repair.bin");
+const POST_ESC_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/post_esc_nkexp.bin"));
+const REPAIR_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/post_return_repair.bin"));
+
+include!(concat!(env!("OUT_DIR"), "/mega3_offset.rs"));
+include!(concat!(env!("OUT_DIR"), "/post_return_repair_offset.rs"));
 
 pub fn recv_exact(conn: &mut TcpStream, n: usize, timeout_secs: u64) -> Vec<u8> {
     conn.set_read_timeout(Some(Duration::from_secs(timeout_secs)))
@@ -982,7 +985,7 @@ impl RelapseOrchestrator {
         let sn = self.stages.fw.sn;
 
         info!("Loading shellcode + binaries...");
-        let post_esc_entry_off = 0x1B0u64;
+        let post_esc_entry_off = MEGA3_ENTRY_OFFSET;
 
         let sc_pages = sc_min_pages;
         let chain = self.stages.stage_jitshm_create(sc_pages);
@@ -1240,7 +1243,7 @@ impl RelapseOrchestrator {
 
         info!("Restoring ShellCore segment via crossed pipes...");
         let chain = self.stages.stage_call_shellcode(
-            sc_base + POST_RETURN_REPAIR_OFFSET,
+            sc_base + POST_RETURN_REPAIR_OFFSET + POST_RETURN_REPAIR_ENTRY_OFFSET,
             args_addr,
             0x40,
             0x18,
