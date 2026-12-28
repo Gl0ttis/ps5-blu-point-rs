@@ -199,15 +199,15 @@ impl Dhcp6Socket {
             let src_scope = addr.as_socket_ipv6().map(|a| a.scope_id()).unwrap_or(0);
 
             let data = &buf[..len];
-            if let Some((msg_type, txid, opts_vec)) = dhcp6::parse_dhcp6(data) {
-                if types.contains(&msg_type) {
+            if let Some(parsed) = dhcp6::parse_dhcp6(data) {
+                if types.contains(&parsed.msg_type) {
                     let mut opts = HashMap::new();
-                    for (k, v) in opts_vec {
+                    for (k, v) in parsed.options {
                         opts.insert(k, v);
                     }
                     return Some(Dhcp6Message {
-                        msg_type,
-                        txid,
+                        msg_type: parsed.msg_type,
+                        txid: parsed.txid,
                         opts,
                         src,
                         src_scope,

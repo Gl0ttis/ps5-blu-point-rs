@@ -1,6 +1,12 @@
 use crate::firmware::ScenetOffsets;
 use crate::protocol::*;
 
+pub struct Dhcp6Parsed {
+    pub msg_type: u8,
+    pub txid: [u8; 3],
+    pub options: Vec<(u16, Vec<u8>)>,
+}
+
 pub fn dhcp6_option(opt_type: u16, data: &[u8]) -> Vec<u8> {
     let mut buf = Vec::with_capacity(4 + data.len());
     buf.extend_from_slice(&opt_type.to_be_bytes());
@@ -25,7 +31,7 @@ pub fn server_duid() -> Vec<u8> {
     ]
 }
 
-pub fn parse_dhcp6(data: &[u8]) -> Option<(u8, [u8; 3], Vec<(u16, Vec<u8>)>)> {
+pub fn parse_dhcp6(data: &[u8]) -> Option<Dhcp6Parsed> {
     if data.len() < 4 {
         return None;
     }
@@ -33,7 +39,7 @@ pub fn parse_dhcp6(data: &[u8]) -> Option<(u8, [u8; 3], Vec<(u16, Vec<u8>)>)> {
     let mut txid = [0u8; 3];
     txid.copy_from_slice(&data[1..4]);
 
-    let mut opts = Vec::new();
+    let mut options = Vec::new();
     let mut pos = 4;
     while pos + 4 <= data.len() {
         let opt_type = u16::from_be_bytes([data[pos], data[pos + 1]]);
@@ -42,11 +48,15 @@ pub fn parse_dhcp6(data: &[u8]) -> Option<(u8, [u8; 3], Vec<(u16, Vec<u8>)>)> {
         if pos + opt_len > data.len() {
             break;
         }
-        opts.push((opt_type, data[pos..pos + opt_len].to_vec()));
+        options.push((opt_type, data[pos..pos + opt_len].to_vec()));
         pos += opt_len;
     }
 
-    Some((msg_type, txid, opts))
+    Some(Dhcp6Parsed {
+        msg_type,
+        txid,
+        options,
+    })
 }
 
 pub fn extract_iaid(ia_na_data: &[u8]) -> [u8; 4] {
@@ -154,11 +164,7 @@ pub fn derive_n(ia: &IaAddr, sn: &ScenetOffsets) -> Option<(u64, u64)> {
                 let fd_off = fd.wrapping_sub(n);
                 if fd_off >= ps && fd_off <= pe {
                     let before = buf_hdr < std_hdr;
-                    let dist = if buf_hdr > std_hdr {
-                        buf_hdr - std_hdr
-                    } else {
-                        std_hdr - buf_hdr
-                    };
+                    let dist = buf_hdr.abs_diff(std_hdr);
                     candidates.push((before, dist, n, fd_off, buf_hdr));
                 }
             }

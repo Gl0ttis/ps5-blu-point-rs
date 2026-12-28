@@ -186,17 +186,11 @@ impl Lifter for DefaultLifter {
 }
 
 impl DefaultLifter {
-    fn resolve_value(&self, r: &RopBuilder, value: &Value) -> u64 {
+    fn resolve_value(&self, _r: &RopBuilder, value: &Value) -> u64 {
         match value {
             Value::Immediate(v) => *v,
             Value::Address(a) => *a,
-            Value::ModuleOffset { module, offset } => {
-                let fw = r.firmware();
-                match module {
-                    Module::SceNet => fw.sn.plt_memcpy - fw.sn.plt_memcpy + *offset,
-                    Module::LibcInternal | Module::Libkernel | Module::Kernel => *offset,
-                }
-            }
+            Value::ModuleOffset { offset, .. } => *offset,
             Value::Register(_) => {
                 panic!("Cannot resolve register value at compile time")
             }

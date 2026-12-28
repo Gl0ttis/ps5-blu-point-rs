@@ -145,7 +145,7 @@ impl Firmware {
         })
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         Self::new(FirmwareVersion::parse(s)?)
     }
 
