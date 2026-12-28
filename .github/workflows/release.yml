@@ -2,14 +2,46 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  ci:
+    name: Check & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all
+
+  release-please:
+    name: Release Please
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          release-type: rust
+          token: ${{ secrets.RELEASE_TOKEN }}
+
   publish:
-    name: Build (${{ matrix.target }})
+    name: Publish (${{ matrix.target }})
+    needs: release-please
+    if: needs.release-please.outputs.release_created
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -67,22 +99,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release upload ${{ github.ref_name }}
+          gh release upload ${{ needs.release-please.outputs.tag_name }}
           blu-point-${{ matrix.target }}.${{ matrix.archive }}
           --clobber
-
-  create-release:
-    name: Create Release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: false
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create ${{ github.ref_name }}
-          --title "${{ github.ref_name }}"
-          --generate-notes
-          --draft
