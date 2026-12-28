@@ -12,4 +12,4 @@ pub const OPT_IA_ADDR: u16 = 5;
 pub const OPT_STATUS: u16 = 13;
 pub const OPT_DNS_SERVERS: u16 = 23;
 
-pub const DS_OFF: u64 = 0x348;
+pub const DS_OFF: u64 = 0x300;

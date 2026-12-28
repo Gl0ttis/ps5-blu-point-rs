@@ -1,0 +1,287 @@
+use std::collections::HashMap;
+use std::io;
+use std::net::{Ipv6Addr, SocketAddrV6};
+use std::time::{Duration, Instant};
+
+use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+use tracing::{debug, trace, warn};
+
+use crate::protocol::dhcp6;
+
+const DHCP6_CLIENT_PORT: u16 = 546;
+const DHCP6_SERVER_PORT: u16 = 547;
+
+pub struct Interface {
+    pub name: String,
+    pub index: u32,
+    pub scope_id: u32,
+    pub mac: [u8; 6],
+}
+
+pub struct Dhcp6Socket {
+    sock: Socket,
+    pub iface: Interface,
+    ra_count: u32,
+}
+
+pub struct Dhcp6Message {
+    pub msg_type: u8,
+    pub txid: [u8; 3],
+    pub opts: HashMap<u16, Vec<u8>>,
+    pub src: String,
+    pub src_scope: u32,
+}
+
+impl Dhcp6Socket {
+    pub fn bind(iface_name: &str, ifindex: Option<u32>) -> io::Result<Self> {
+        let (name, index) = if let Some(idx) = ifindex {
+            (iface_name.to_string(), idx)
+        } else {
+            let idx = iface_index(iface_name)?;
+            (iface_name.to_string(), idx)
+        };
+        let scope_id = index;
+        let mac = read_mac(&name).unwrap_or([0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]);
+
+        let sock = Socket::new(Domain::IPV6, Type::DGRAM, None)?;
+        sock.set_reuse_address(true)?;
+        let bind_addr = SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, DHCP6_SERVER_PORT, 0, 0);
+        sock.bind(&SockAddr::from(bind_addr))?;
+
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            let optval: libc::c_int = 1;
+            unsafe {
+                libc::setsockopt(
+                    sock.as_raw_fd(),
+                    libc::IPPROTO_IPV6,
+                    libc::IPV6_RECVPKTINFO,
+                    &optval as *const _ as *const libc::c_void,
+                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+                );
+            }
+        }
+
+        let mcast = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002);
+        join_multicast(&sock, &mcast, scope_id)?;
+
+        debug!(name, index, scope_id, "DHCPv6 socket bound");
+
+        Ok(Self {
+            sock,
+            iface: Interface {
+                name,
+                index,
+                scope_id,
+                mac,
+            },
+            ra_count: 0,
+        })
+    }
+
+    pub fn send_ra(&mut self) -> io::Result<()> {
+        self.ra_count += 1;
+        let mac = &self.iface.mac;
+
+        let mut ra = Vec::with_capacity(64);
+        // ICMPv6 Router Advertisement
+        ra.extend_from_slice(&[134, 0, 0, 0]); // type=134, code=0, cksum=0
+        ra.extend_from_slice(&[64, 0xC0]); // hop=64, flags=M|O
+        ra.extend_from_slice(&1800u16.to_be_bytes()); // lifetime
+        ra.extend_from_slice(&[0; 8]); // reachable=0, retrans=0
+        // Prefix Info option
+        ra.extend_from_slice(&[3, 4]); // type=3(prefix), len=4 (32B)
+        ra.extend_from_slice(&[64, 0xC0]); // prefixlen=64, L|A
+        ra.extend_from_slice(&7200u32.to_be_bytes()); // valid
+        ra.extend_from_slice(&3600u32.to_be_bytes()); // preferred
+        ra.extend_from_slice(&0u32.to_be_bytes()); // reserved
+        ra.extend_from_slice(&[0x20, 0x01, 0x0d, 0x20]); // 2001:0d20::
+        ra.extend_from_slice(&[0; 12]);
+        // Source link-layer address option
+        ra.extend_from_slice(&[1, 1]); // type=1, len=1 (8B)
+        ra.extend_from_slice(mac);
+
+        let raw = Socket::new(Domain::IPV6, Type::RAW, Some(Protocol::ICMPV6))?;
+        raw.set_multicast_hops_v6(255)?;
+        raw.set_unicast_hops_v6(255)?;
+
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            let name_bytes = self.iface.name.as_bytes();
+            let mut buf = [0u8; 16];
+            let len = name_bytes.len().min(15);
+            buf[..len].copy_from_slice(&name_bytes[..len]);
+            unsafe {
+                libc::setsockopt(
+                    raw.as_raw_fd(),
+                    libc::SOL_SOCKET,
+                    libc::SO_BINDTODEVICE,
+                    buf.as_ptr() as *const libc::c_void,
+                    16,
+                );
+            }
+        }
+
+        let dest = SocketAddrV6::new(
+            Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1),
+            0,
+            0,
+            self.iface.scope_id,
+        );
+        raw.send_to(&ra, &SockAddr::from(dest))?;
+        debug!(count = self.ra_count, "RA sent");
+        Ok(())
+    }
+
+    pub fn send_pkt(&self, pkt: &[u8], dst: &str, ifidx: u32) -> io::Result<()> {
+        let addr = dst
+            .split('%')
+            .next()
+            .unwrap()
+            .parse::<Ipv6Addr>()
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+        let dest = SocketAddrV6::new(addr, DHCP6_CLIENT_PORT, 0, ifidx);
+        match self.sock.send_to(pkt, &SockAddr::from(dest)) {
+            Ok(_) => {
+                trace!(len = pkt.len(), dst, "sent DHCPv6 packet");
+                Ok(())
+            }
+            Err(_) => {
+                let fallback =
+                    SocketAddrV6::new(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1), DHCP6_CLIENT_PORT, 0, ifidx);
+                self.sock.send_to(pkt, &SockAddr::from(fallback))?;
+                trace!(len = pkt.len(), "sent DHCPv6 packet (multicast fallback)");
+                Ok(())
+            }
+        }
+    }
+
+    pub fn wait_msg(
+        &mut self,
+        types: &[u8],
+        timeout: Duration,
+        ra_interval: Option<Duration>,
+    ) -> Option<Dhcp6Message> {
+        let deadline = Instant::now() + timeout;
+        let mut next_ra = ra_interval.map(|iv| Instant::now() + iv);
+
+        while Instant::now() < deadline {
+            if let Some(nra) = next_ra {
+                if Instant::now() >= nra {
+                    let _ = self.send_ra();
+                    next_ra = ra_interval.map(|iv| Instant::now() + iv);
+                }
+            }
+
+            let rem = deadline.saturating_duration_since(Instant::now());
+            let poll = rem.min(Duration::from_millis(100));
+            self.sock.set_read_timeout(Some(poll)).ok();
+
+            let mut buf = [0u8; 4096];
+            let (len, addr) = match self.sock.recv_from(unsafe {
+                &mut *(&mut buf[..] as *mut [u8] as *mut [std::mem::MaybeUninit<u8>])
+            }) {
+                Ok((len, addr)) => (len, addr),
+                Err(_) => continue,
+            };
+
+            let src = addr
+                .as_socket_ipv6()
+                .map(|a| a.ip().to_string())
+                .unwrap_or_default();
+            let src_scope = addr.as_socket_ipv6().map(|a| a.scope_id()).unwrap_or(0);
+
+            let data = &buf[..len];
+            if let Some((msg_type, txid, opts_vec)) = dhcp6::parse_dhcp6(data) {
+                if types.contains(&msg_type) {
+                    let mut opts = HashMap::new();
+                    for (k, v) in opts_vec {
+                        opts.insert(k, v);
+                    }
+                    return Some(Dhcp6Message {
+                        msg_type,
+                        txid,
+                        opts,
+                        src,
+                        src_scope,
+                    });
+                }
+            }
+        }
+        None
+    }
+}
+
+pub fn ping_alive(ip: &str, timeout: Duration) -> bool {
+    let secs = timeout.as_secs().max(1);
+    let result = std::process::Command::new("ping")
+        .args(["-c", "1", "-W", &secs.to_string(), ip])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    matches!(result, Ok(s) if s.success())
+}
+
+fn iface_index(name: &str) -> io::Result<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        let cname = CString::new(name).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad iface name"))?;
+        let idx = unsafe { libc::if_nametoindex(cname.as_ptr()) };
+        if idx == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(idx)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("interface resolution not implemented for this platform (tried: {name})"),
+        ))
+    }
+}
+
+fn read_mac(name: &str) -> Option<[u8; 6]> {
+    let path = format!("/sys/class/net/{name}/address");
+    let content = std::fs::read_to_string(path).ok()?;
+    let hex: String = content.trim().chars().filter(|c| *c != ':').collect();
+    if hex.len() != 12 {
+        return None;
+    }
+    let bytes: Vec<u8> = (0..6)
+        .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
+        .collect();
+    Some([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]])
+}
+
+fn join_multicast(sock: &Socket, group: &Ipv6Addr, scope_id: u32) -> io::Result<()> {
+    let mut mreq = [0u8; 20];
+    mreq[..16].copy_from_slice(&group.octets());
+    mreq[16..20].copy_from_slice(&scope_id.to_ne_bytes());
+
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let ret = unsafe {
+            libc::setsockopt(
+                sock.as_raw_fd(),
+                libc::IPPROTO_IPV6,
+                libc::IPV6_ADD_MEMBERSHIP,
+                mreq.as_ptr() as *const libc::c_void,
+                20,
+            )
+        };
+        if ret != 0 {
+            warn!("multicast join failed: {}", io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (sock, &mreq);
+        warn!("multicast join not implemented for this platform");
+    }
+    Ok(())
+}

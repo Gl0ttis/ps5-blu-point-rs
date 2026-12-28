@@ -74,6 +74,7 @@ dependencies = [
  "anyhow",
  "byteorder",
  "clap",
+ "libc",
  "socket2",
  "thiserror",
  "tracing",
