@@ -45,7 +45,7 @@ jobs:
       - name: Extract shellcode artifacts
         run: |
           cargo build --release
-          OUT=$(find target/release/build/blu-point-* -name 'post_esc_nkexp.bin' -exec dirname {} \;)
+          OUT=$(find target/release/build -name 'post_esc_nkexp.bin' -exec dirname {} \;)
           mkdir -p shellcode-out
           cp "$OUT"/post_esc_nkexp.bin shellcode-out/
           cp "$OUT"/post_return_repair.bin shellcode-out/
