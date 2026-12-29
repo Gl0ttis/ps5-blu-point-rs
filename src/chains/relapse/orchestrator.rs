@@ -1143,7 +1143,10 @@ impl RelapseOrchestrator {
         // +0x148: fn_lk_socket, fn_lk_setsockopt
         args.extend_from_slice(&(self.stages.lk + lk.socket).to_le_bytes());
         args.extend_from_slice(&(self.stages.lk + lk.setsockopt).to_le_bytes());
-        // +0x158: cleanup_ids[], valid_aio_fds[], output struct
+        // +0x158: fn_pthread_create, +0x160: fn_pthread_join
+        args.extend_from_slice(&(self.stages.n + sn.plt_pthread_create).to_le_bytes());
+        args.extend_from_slice(&(self.stages.n + sn.plt_pthread_join).to_le_bytes());
+        // +0x168: cleanup_ids[], valid_aio_fds[], output struct
         for &cid in &cleanup_ids {
             args.extend_from_slice(&cid.to_le_bytes());
         }
@@ -1167,7 +1170,7 @@ impl RelapseOrchestrator {
         let sc_stack_top = u64_at(&recv_exact(&mut self.conn, 8, 45), 0) + sc_stack;
 
         let result_abs_off =
-            0x158u64 + cleanup_ids.len() as u64 * 4 + valid_aio_fds.len() as u64 * 4;
+            0x168u64 + cleanup_ids.len() as u64 * 4 + valid_aio_fds.len() as u64 * 4;
         phase!("send_args");
 
         info!("Running mega shellcode (cleanup + elfldr load + launch)...");
