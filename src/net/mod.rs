@@ -87,7 +87,7 @@ impl Dhcp6Socket {
         let mut ra = Vec::with_capacity(64);
         // ICMPv6 Router Advertisement
         ra.extend_from_slice(&[134, 0, 0, 0]); // type=134, code=0, cksum=0
-        ra.extend_from_slice(&[64, 0xC0]); // hop=64, flags=M|O
+        ra.extend_from_slice(&[64, 0xC8]); // hop=64, flags=M|O|Prf=High
         ra.extend_from_slice(&1800u16.to_be_bytes()); // lifetime
         ra.extend_from_slice(&[0; 8]); // reachable=0, retrans=0
                                        // Prefix Info option
