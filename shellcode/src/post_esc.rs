@@ -229,6 +229,8 @@ unsafe fn load_elfldr_elf(
 
 // ── Main entry ──
 
+/// # Safety
+/// `args` must point to a valid mega3 argument block laid out by the orchestrator.
 #[no_mangle]
 pub unsafe extern "C" fn mega3(args: *mut u8) -> i32 {
     let a = args;
