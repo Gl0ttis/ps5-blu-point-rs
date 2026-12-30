@@ -1107,7 +1107,7 @@ impl RelapseOrchestrator {
         let sc_padded = pad16(post_esc_bin.len()) as u64;
         let chain = self.stages.stage_recv_into(sc_base, sc_padded);
         self.send_chain(&chain, None);
-        std::thread::sleep(Duration::from_millis(5));
+        recv_exact(&mut self.conn, 4, 45);
         let mut sc_buf = post_esc_bin.to_vec();
         sc_buf.resize(sc_padded as usize, 0);
         self.conn.write_all(&sc_buf)?;
@@ -1122,7 +1122,7 @@ impl RelapseOrchestrator {
 
         let chain = self.stages.stage_recv_into(elfldr_staging, staging_pages);
         self.send_chain(&chain, None);
-        std::thread::sleep(Duration::from_millis(5));
+        recv_exact(&mut self.conn, 4, 45);
         let mut elfldr_padded = elfldr_bin.to_vec();
         elfldr_padded.resize(staging_pages as usize, 0);
         self.conn.write_all(&elfldr_padded)?;
@@ -1194,7 +1194,7 @@ impl RelapseOrchestrator {
         let args_padded = pad16(args.len()) as u64;
         let chain = self.stages.stage_recv_into(args_addr, args_padded);
         self.send_chain(&chain, None);
-        std::thread::sleep(Duration::from_millis(2));
+        recv_exact(&mut self.conn, 4, 45);
         let mut args_buf = args.clone();
         args_buf.resize(args_padded as usize, 0);
         self.conn.write_all(&args_buf)?;
@@ -1259,7 +1259,7 @@ impl RelapseOrchestrator {
             .stages
             .stage_recv_into(sc_base + POST_RETURN_REPAIR_OFFSET, repair_code_len);
         self.send_chain(&chain, None);
-        std::thread::sleep(Duration::from_millis(2));
+        recv_exact(&mut self.conn, 4, 45);
         let mut repair_padded = repair_bin.to_vec();
         repair_padded.resize(repair_code_len as usize, 0);
         self.conn.write_all(&repair_padded)?;
@@ -1277,7 +1277,7 @@ impl RelapseOrchestrator {
         let repair_args_padded = pad16(repair_args.len()) as u64;
         let chain = self.stages.stage_recv_into(args_addr, repair_args_padded);
         self.send_chain(&chain, None);
-        std::thread::sleep(Duration::from_millis(2));
+        recv_exact(&mut self.conn, 4, 45);
         let mut repair_args_buf = repair_args;
         repair_args_buf.resize(repair_args_padded as usize, 0);
         self.conn.write_all(&repair_args_buf)?;

@@ -92,7 +92,7 @@ impl Default for RelapseTune {
             sprays: 64,
             worker_blockers: 24,
             wait_timeout_us: 1,
-            spray_mode: "aio".to_string(),
+            spray_mode: "sendmsg".to_string(),
         }
     }
 }

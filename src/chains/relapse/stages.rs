@@ -1278,6 +1278,10 @@ impl RelapseStages {
         r.pop_rsi(self.conn_fd_loc);
         r.call_n(self.fw.sn.plt_memcpy);
 
+        // Signal ready before recv — host waits for this instead of sleeping
+        let ready_slot = r.tcp_send(4);
+        r.set(ready_slot, s + 0x1F00);
+
         r.align();
         r.set_r8(0);
         r.pop_rax(0x1D); // recvfrom
