@@ -1,17 +1,20 @@
 pub mod relapse;
 
 use crate::firmware::Firmware;
+use crate::rop::builder::RopBuilder;
 
-pub type ChainBuilder =
-    fn(n: u64, lc: u64, lk: u64, base: u64, kernel_base: u64, fw: &Firmware) -> Vec<u8>;
+/// Callback that adds payload-specific ROP to the bootstrap chain.
+/// Called between pre-payload and post-payload phases.
+pub type PayloadSetup = fn(r: &mut RopBuilder, n: u64, buf_off: u64, fw: &Firmware);
 
-pub fn get_builder(name: &str) -> Option<ChainBuilder> {
+/// Returns (payload_setup, payload_name) for a named chain.
+pub fn get_payload_setup(name: &str) -> Option<PayloadSetup> {
     match name {
-        "relapse" => Some(relapse::build_chain_relapse),
+        "relapse" => Some(relapse::payload_setup),
         _ => None,
     }
 }
 
-pub fn available_builders() -> &'static [&'static str] {
+pub fn available_payloads() -> &'static [&'static str] {
     &["relapse"]
 }

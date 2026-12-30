@@ -87,7 +87,16 @@ sudo ./blu-point --iface eth0 -v
 blu-point.exe --ifindex 2
 ```
 
-Then trigger **"Test Internet Connection"** on the PS5. The exploit completes in ~4–12 seconds from first Solicit.
+Then trigger **"Test Internet Connection"** on the PS5. The exploit completes in ~3 seconds from first Solicit.
+
+### Payload Delivery (`--send`)
+
+`--send` sends ELF payloads to the PS5 over IPv6 link-local after a successful jailbreak. It connects to elfldr's listening port (9021) using the same link-local address and interface from the exploit exchange — no IPv4 or manual IP configuration needed. Repeatable: payloads are sent in the order specified. Combine with `--forever` to automatically deliver payloads to every PS5 that connects.
+
+```bash
+sudo ./blu-point --iface eth0 --send ftpsrv.elf
+sudo ./blu-point --iface eth0 --forever --send ps5-mcp.elf --send ftpsrv.elf
+```
 
 ### Options
 
@@ -101,6 +110,7 @@ Then trigger **"Test Internet Connection"** on the PS5. The exploit completes in
   --payload <NAME>        Payload name [default: relapse]
   --spray-mode <MODE>     Force UAF spray method [aio, sendmsg]
   --forever               Persistent server mode
+  --send <ELF>            ELF payload to send after jailbreak (repeatable)
   --list-firmware         Show all supported firmware versions
   -v, --verbose           Increase verbosity (-v, -vv)
 ```
@@ -168,11 +178,12 @@ src/
     dhcp6.rs                  DHCPv6 packet crafting and parsing
   net/
     mod.rs                    DHCPv6 socket, Router Advertisement, multicast
+shellcode/
+  src/post_esc.rs             Post-escalation shellcode (pipe R/W, compiled from Rust)
+  src/post_return_repair.rs   Segment restore shellcode (compiled from Rust)
 external/
-  elfldr/                     ps5-payload-dev/elfldr submodule (source)
+  elfldr/                     Gl0ttis/elfldr submodule (GPL-3.0, fork with IPv6 + SceRemotePlay)
   elfldr-ps5.elf              Pre-built ELF loader (embedded at compile time)
-  post_esc_nkexp.bin          Post-escalation shellcode (embedded)
-  post_return_repair.bin      Segment restore shellcode (embedded)
 ```
 
 ## How It Works
@@ -185,13 +196,13 @@ The full exploit completes in a single DHCPv6 exchange:
 4. **ROP Overwrite** — Buffer overwrite arms a delayed timer with `LC_PIVOT`, stack pivot into ROP chain
 5. **TCP Pivot** — ROP opens a TCP listener, accepts a connection, reads the next-stage payload
 6. **KASLR Leak** — Route socket trick leaks a kernel return address
-7. **Relapse** — AIO multi-wait mode-0 UAF, sysctl OID corruption, kernel read/write, privilege escalation, direct elfldr load via JIT ELF parser
+7. **Relapse** — AIO multi-wait mode-0 UAF, sysctl OID corruption, pipe-based kernel read/write, privilege escalation, OID restore via pipe kwrite, direct elfldr load via JIT ELF parser
 
 ## Credits
 
 - Relapse kernel exploit (AIO multi-wait mode-0 UAF) by [ntfargo](https://github.com/ntfargo) and [soniciso1](https://github.com/soniciso1)
 - [wobkot](https://github.com/ufm42/wobkot) jailbreak tools by [ufm42](https://github.com/ufm42)
-- [elfldr](https://github.com/ps5-payload-dev/elfldr) ELF loader by ps5-payload-dev
+- [elfldr](https://github.com/ps5-payload-dev/elfldr) ELF loader by [John Törnblom](https://github.com/john-tornblom) / ps5-payload-dev (GPL-3.0; this repo uses a [fork](https://github.com/Gl0ttis/elfldr) with IPv6 and SceRemotePlay modifications)
 - [Dr.Yenyen](https://github.com/DrYenyen) for domain knowledge and testing
 - [Singh2996](https://github.com/Singh2996) for 7.61 relapse fixes (firmware-aware buffers, proc_aio_info, post_esc patching, gadget lookups)
 - [15432](https://github.com/15432) for 4.51 relapse fixes (RSI/RDX ordering, CONN_FD relocation, oid_c/walk_counter corrections, derive_N alternate slot, GOT leak retry)
@@ -199,3 +210,5 @@ The full exploit completes in a single DHCPv6 exchange:
 ## License
 
 This project is released for educational and research purposes. Use responsibly.
+
+The bundled `external/elfldr-ps5.elf` binary and its source in `external/elfldr/` are derived from [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) by John Törnblom, licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html). The complete modified source is available in the submodule and at [Gl0ttis/elfldr](https://github.com/Gl0ttis/elfldr).

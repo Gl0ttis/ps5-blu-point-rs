@@ -42,6 +42,10 @@ struct Cli {
 
     #[arg(long, help = "List supported firmware versions")]
     list_firmware: bool,
+
+    #[arg(long, action = clap::ArgAction::Append, value_name = "ELF",
+          help = "ELF payload to send after jailbreak (repeatable, sent in order)")]
+    send: Vec<String>,
 }
 
 fn main() -> Result<()> {
@@ -100,6 +104,7 @@ fn main() -> Result<()> {
         verbose: cli.verbose,
         spray_mode: cli.spray_mode,
         forever: cli.forever,
+        send: cli.send,
     };
 
     run_exploit(&config)
