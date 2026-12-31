@@ -45,9 +45,14 @@ impl Dhcp6Socket {
 
         let sock = Socket::new(Domain::IPV6, Type::DGRAM, None)?;
         sock.set_reuse_address(true)?;
-        let bind_addr = SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, DHCP6_SERVER_PORT, 0, 0);
+
+        // Bind to the interface's link-local address if available (pins recv
+        // to this interface on all platforms), otherwise fall back to [::]
+        let bind_ip = get_link_local(index).unwrap_or(Ipv6Addr::UNSPECIFIED);
+        let bind_addr = SocketAddrV6::new(bind_ip, DHCP6_SERVER_PORT, 0, scope_id);
         sock.bind(&SockAddr::from(bind_addr))?;
 
+        // Additional per-platform interface binding
         bind_to_interface(&sock, &name, index);
 
         let mcast = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002);
@@ -314,6 +319,57 @@ fn bind_to_interface(sock: &Socket, name: &str, _index: u32) {
     {
         let _ = (sock, name);
     }
+}
+
+fn get_link_local(ifindex: u32) -> Option<Ipv6Addr> {
+    // Linux: scan /proc/net/if_inet6
+    // Format: addr ifindex(hex) prefixlen(hex) scope(hex) flags name
+    if let Ok(content) = std::fs::read_to_string("/proc/net/if_inet6") {
+        for line in content.lines() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() >= 5 {
+                let idx = u32::from_str_radix(parts[1], 16).unwrap_or(0);
+                let scope = u32::from_str_radix(parts[3], 16).unwrap_or(0);
+                if idx == ifindex && scope == 0x20 {
+                    if let Some(addr) = parse_proc_ipv6(parts[0]) {
+                        return Some(addr);
+                    }
+                }
+            }
+        }
+    }
+
+    // Windows: PowerShell
+    #[cfg(target_os = "windows")]
+    {
+        let query = format!(
+            "(Get-NetIPAddress -InterfaceIndex {ifindex} -AddressFamily IPv6 \
+             | Where-Object PrefixOrigin -eq 'WellKnown').IPAddress"
+        );
+        if let Ok(output) = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &query])
+            .output()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            let addr_str = text.trim().split('%').next().unwrap_or("").trim();
+            if let Ok(addr) = addr_str.parse::<Ipv6Addr>() {
+                return Some(addr);
+            }
+        }
+    }
+
+    None
+}
+
+fn parse_proc_ipv6(hex: &str) -> Option<Ipv6Addr> {
+    if hex.len() != 32 {
+        return None;
+    }
+    let mut octets = [0u8; 16];
+    for i in 0..16 {
+        octets[i] = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(Ipv6Addr::from(octets))
 }
 
 fn join_multicast(sock: &Socket, group: &Ipv6Addr, scope_id: u32) -> io::Result<()> {
