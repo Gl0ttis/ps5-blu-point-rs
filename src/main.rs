@@ -5,6 +5,56 @@ use tracing::{info, warn};
 use blu_point::exploit::{run_exploit, ExploitConfig};
 use blu_point::firmware::{Firmware, FirmwareVersion};
 
+fn check_elevated() {
+    #[cfg(target_os = "windows")]
+    {
+        extern "system" {
+            fn OpenProcessToken(h: isize, access: u32, token: *mut isize) -> i32;
+            fn GetTokenInformation(
+                token: isize,
+                class: u32,
+                info: *mut u8,
+                len: u32,
+                ret_len: *mut u32,
+            ) -> i32;
+            fn GetCurrentProcess() -> isize;
+            fn CloseHandle(h: isize) -> i32;
+        }
+        const TOKEN_QUERY: u32 = 0x0008;
+        const TOKEN_ELEVATION: u32 = 20;
+        let mut token: isize = 0;
+        let elevated = unsafe {
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                false
+            } else {
+                let mut elevation: u32 = 0;
+                let mut ret_len: u32 = 0;
+                let ok = GetTokenInformation(
+                    token,
+                    TOKEN_ELEVATION,
+                    &mut elevation as *mut u32 as *mut u8,
+                    4,
+                    &mut ret_len,
+                );
+                CloseHandle(token);
+                ok != 0 && elevation != 0
+            }
+        };
+        if !elevated {
+            eprintln!("Error: must run as Administrator (raw sockets need elevated privileges)");
+            std::process::exit(1);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if unsafe { libc::geteuid() } != 0 {
+            eprintln!("Error: must run as root (raw sockets need CAP_NET_RAW)");
+            std::process::exit(1);
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(name = "blu-point")]
 #[command(version)]
@@ -49,6 +99,7 @@ struct Cli {
 }
 
 fn main() -> Result<()> {
+    check_elevated();
     let cli = Cli::parse();
 
     tracing_subscriber::fmt()
