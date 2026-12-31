@@ -81,10 +81,20 @@ fn main() {
     );
 }
 
-fn find_lld() -> String {
+struct Lld {
+    path: String,
+    extra_args: Vec<String>,
+}
+
+fn find_lld() -> Lld {
+    let ext = if cfg!(windows) { ".exe" } else { "" };
+
     for name in ["ld.lld", "ld.lld-21", "ld.lld-18", "ld.lld-17", "ld.lld-16"] {
         if Command::new(name).arg("--version").output().is_ok() {
-            return name.to_string();
+            return Lld {
+                path: name.to_string(),
+                extra_args: vec![],
+            };
         }
     }
 
@@ -93,19 +103,29 @@ fn find_lld() -> String {
         let rustlib = PathBuf::from(&sysroot).join("lib/rustlib");
         if let Ok(entries) = std::fs::read_dir(&rustlib) {
             for entry in entries.flatten() {
-                let candidate = entry.path().join("bin/rust-lld");
-                if candidate.exists() {
-                    return candidate.to_string_lossy().to_string();
+                let ld_lld = entry.path().join(format!("bin/gcc-ld/ld.lld{ext}"));
+                if ld_lld.exists() {
+                    return Lld {
+                        path: ld_lld.to_string_lossy().to_string(),
+                        extra_args: vec![],
+                    };
+                }
+                let rust_lld = entry.path().join(format!("bin/rust-lld{ext}"));
+                if rust_lld.exists() {
+                    return Lld {
+                        path: rust_lld.to_string_lossy().to_string(),
+                        extra_args: vec!["-flavor".to_string(), "gnu".to_string()],
+                    };
                 }
             }
         }
     }
 
-    panic!("ld.lld not found — install LLVM/LLD or ensure rust-lld is in PATH");
+    panic!("ld.lld not found -- install LLVM/LLD or ensure rust-lld is in PATH");
 }
 
 fn build_flat_bin(
-    lld: &str,
+    lld: &Lld,
     lib: &std::path::Path,
     ld_script: &std::path::Path,
     entry: &str,
@@ -115,7 +135,8 @@ fn build_flat_bin(
     let bin_path = out_dir.join(format!("{entry}.flat"));
 
     // Link as ELF first to get the entry point offset
-    let status = Command::new(lld)
+    let status = Command::new(&lld.path)
+        .args(&lld.extra_args)
         .args([
             "-T",
             ld_script.to_str().unwrap(),
@@ -127,7 +148,7 @@ fn build_flat_bin(
             elf_path.to_str().unwrap(),
         ])
         .status()
-        .unwrap_or_else(|e| panic!("Failed to run {lld}: {e}"));
+        .unwrap_or_else(|e| panic!("Failed to run {}: {e}", lld.path));
 
     if !status.success() {
         panic!("Failed to link ELF for {entry}");
@@ -138,7 +159,8 @@ fn build_flat_bin(
     let entry_offset = u64::from_le_bytes(elf_data[0x18..0x20].try_into().unwrap());
 
     // Link again as flat binary
-    let status = Command::new(lld)
+    let status = Command::new(&lld.path)
+        .args(&lld.extra_args)
         .args([
             "-T",
             ld_script.to_str().unwrap(),
@@ -151,7 +173,7 @@ fn build_flat_bin(
             bin_path.to_str().unwrap(),
         ])
         .status()
-        .unwrap_or_else(|e| panic!("Failed to run {lld}: {e}"));
+        .unwrap_or_else(|e| panic!("Failed to run {}: {e}", lld.path));
 
     if !status.success() {
         panic!("Failed to link flat binary for {entry}");
