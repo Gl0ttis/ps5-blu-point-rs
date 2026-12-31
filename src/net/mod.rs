@@ -48,20 +48,7 @@ impl Dhcp6Socket {
         let bind_addr = SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, DHCP6_SERVER_PORT, 0, 0);
         sock.bind(&SockAddr::from(bind_addr))?;
 
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsRawFd;
-            let optval: libc::c_int = 1;
-            unsafe {
-                libc::setsockopt(
-                    sock.as_raw_fd(),
-                    libc::IPPROTO_IPV6,
-                    libc::IPV6_RECVPKTINFO,
-                    &optval as *const _ as *const libc::c_void,
-                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
-                );
-            }
-        }
+        bind_to_interface(&sock, &name, index);
 
         let mcast = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0x0001, 0x0002);
         join_multicast(&sock, &mcast, scope_id)?;
@@ -106,24 +93,7 @@ impl Dhcp6Socket {
         raw.set_multicast_hops_v6(255)?;
         raw.set_unicast_hops_v6(255)?;
         raw.set_multicast_if_v6(self.iface.index)?;
-
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsRawFd;
-            let name_bytes = self.iface.name.as_bytes();
-            let mut buf = [0u8; 16];
-            let len = name_bytes.len().min(15);
-            buf[..len].copy_from_slice(&name_bytes[..len]);
-            unsafe {
-                libc::setsockopt(
-                    raw.as_raw_fd(),
-                    libc::SOL_SOCKET,
-                    libc::SO_BINDTODEVICE,
-                    buf.as_ptr() as *const libc::c_void,
-                    16,
-                );
-            }
-        }
+        bind_to_interface(&raw, &self.iface.name, self.iface.index);
 
         let dest = SocketAddrV6::new(
             Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1),
@@ -293,6 +263,57 @@ fn read_mac(name: &str, ifindex: u32) -> Option<[u8; 6]> {
 
     let _ = ifindex;
     None
+}
+
+fn bind_to_interface(sock: &Socket, name: &str, _index: u32) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let name_bytes = name.as_bytes();
+        let mut devbuf = [0u8; 16];
+        let len = name_bytes.len().min(15);
+        devbuf[..len].copy_from_slice(&name_bytes[..len]);
+        unsafe {
+            libc::setsockopt(
+                sock.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_BINDTODEVICE,
+                devbuf.as_ptr() as *const libc::c_void,
+                16,
+            );
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::io::AsRawSocket;
+        const IPPROTO_IPV6: i32 = 41;
+        const IPV6_UNICAST_IF: i32 = 31;
+        let idx_be = _index.to_be_bytes();
+        unsafe {
+            extern "system" {
+                fn setsockopt(
+                    s: usize,
+                    level: i32,
+                    optname: i32,
+                    optval: *const u8,
+                    optlen: i32,
+                ) -> i32;
+            }
+            setsockopt(
+                sock.as_raw_socket() as usize,
+                IPPROTO_IPV6,
+                IPV6_UNICAST_IF,
+                idx_be.as_ptr(),
+                4,
+            );
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (sock, name);
+    }
 }
 
 fn join_multicast(sock: &Socket, group: &Ipv6Addr, scope_id: u32) -> io::Result<()> {
