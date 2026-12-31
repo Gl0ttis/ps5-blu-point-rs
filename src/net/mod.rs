@@ -270,11 +270,11 @@ fn read_mac(name: &str, ifindex: u32) -> Option<[u8; 6]> {
     None
 }
 
-fn bind_to_interface(sock: &Socket, name: &str, _index: u32) {
+fn bind_to_interface(sock: &Socket, _name: &str, _index: u32) {
     #[cfg(target_os = "linux")]
     {
         use std::os::fd::AsRawFd;
-        let name_bytes = name.as_bytes();
+        let name_bytes = _name.as_bytes();
         let mut devbuf = [0u8; 16];
         let len = name_bytes.len().min(15);
         devbuf[..len].copy_from_slice(&name_bytes[..len]);
@@ -317,7 +317,7 @@ fn bind_to_interface(sock: &Socket, name: &str, _index: u32) {
 
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
-        let _ = (sock, name);
+        let _ = (sock, _name);
     }
 }
 
