@@ -41,7 +41,7 @@ impl Dhcp6Socket {
             (iface_name.to_string(), idx)
         };
         let scope_id = index;
-        let mac = read_mac(&name).unwrap_or([0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]);
+        let mac = read_mac(&name, index).unwrap_or([0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]);
 
         let sock = Socket::new(Domain::IPV6, Type::DGRAM, None)?;
         sock.set_reuse_address(true)?;
@@ -251,17 +251,48 @@ fn iface_index(name: &str) -> io::Result<u32> {
     }
 }
 
-fn read_mac(name: &str) -> Option<[u8; 6]> {
-    let path = format!("/sys/class/net/{name}/address");
-    let content = std::fs::read_to_string(path).ok()?;
-    let hex: String = content.trim().chars().filter(|c| *c != ':').collect();
+fn parse_mac_hex(s: &str) -> Option<[u8; 6]> {
+    let hex: String = s.trim().chars().filter(|c| c.is_ascii_hexdigit()).collect();
     if hex.len() != 12 {
         return None;
     }
     let bytes: Vec<u8> = (0..6)
-        .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
+        .filter_map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok())
         .collect();
-    Some([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]])
+    if bytes.len() == 6 {
+        Some([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]])
+    } else {
+        None
+    }
+}
+
+fn read_mac(name: &str, ifindex: u32) -> Option<[u8; 6]> {
+    // Linux: sysfs
+    if let Some(mac) = std::fs::read_to_string(format!("/sys/class/net/{name}/address"))
+        .ok()
+        .and_then(|s| parse_mac_hex(&s))
+    {
+        return Some(mac);
+    }
+
+    // Windows: PowerShell Get-NetAdapter by ifindex
+    #[cfg(target_os = "windows")]
+    {
+        let query =
+            format!("(Get-NetAdapter | Where-Object InterfaceIndex -eq {ifindex}).MacAddress");
+        if let Ok(output) = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &query])
+            .output()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            if let Some(mac) = parse_mac_hex(text.trim()) {
+                return Some(mac);
+            }
+        }
+    }
+
+    let _ = ifindex;
+    None
 }
 
 fn join_multicast(sock: &Socket, group: &Ipv6Addr, scope_id: u32) -> io::Result<()> {
